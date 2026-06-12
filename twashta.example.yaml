@@ -1,0 +1,66 @@
+# Twashta workspace registry — copy to twashta.yaml (gitignored) and fill in.
+# twashta.yaml is the single authoritative project registry. It contains no
+# credentials, but project names, client names, and Drive folder IDs are
+# workspace metadata — keep the real file private. It syncs to
+# twashta-kb/_manifest/twashta.yaml in Drive for cross-machine sharing.
+
+workspace: my-twashta
+workspace_description: >
+  One-line description of what this workspace is about — injected into
+  extraction prompts so the model has org context.
+
+projects:
+  - name: work
+    display: "Work"
+    parent: null
+    client: false
+    drive_folder_id: "TBD"     # drive.google.com/drive/folders/<THIS-ID>
+
+  - name: client-a
+    display: "Client A Engagement"
+    parent: work
+    client: true               # one-way inheritance; drafts watermarked
+    drive_folder_id: "TBD"
+
+kb_store:
+  drive_root_folder_id: "TBD"  # the twashta-kb/ folder in Drive
+
+graphify:
+  enabled: auto                # auto | true | false — optional enrichment only
+
+sync:
+  date_confidence_threshold: MEDIUM
+  auto_supersede_explicit_succession: true
+  conflict_require_confirmation: true
+  max_context_tokens: 60000
+  max_staleness_hours: 48
+  block_stale_drafts_hours: 72
+  extraction_schema_version: 1
+  review_expiry_days: 30
+  default_action_horizon_days: 7
+
+context_budgets:
+  brief: 12000
+  triage: 30000
+  investigation: 90000
+  default: 60000
+
+priority_weights:
+  urgency: 3.0
+  external_commitment: 2.5
+  exec_visibility: 2.0
+  deadline_proximity: 2.0
+  blocker_count: 1.5
+  stale_duration: 1.0
+  risk_severity: 2.0
+  confidence_penalty: -2.0
+
+followup_templates:
+  AUDITOR_FOLLOW_UP: >
+    Follow up professionally with {recipient_name} about {subject}. Reference
+    the initial response sent on {sent_date}. Offer to clarify or provide
+    additional evidence.
+  VENDOR_FOLLOW_UP: >
+    Follow up with {recipient_name} at {org} about {subject}.
+  GENERAL_FOLLOW_UP: >
+    Follow up regarding {subject}.

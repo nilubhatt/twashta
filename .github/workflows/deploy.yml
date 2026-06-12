@@ -1,0 +1,75 @@
+name: Deploy
+
+# CD model:
+#   push to main        → deploy STAGING (auto)
+#   release tag v*      → deploy PROD (gated by the `production` environment's
+#                         required-reviewers protection in repo settings)
+#
+# Auth is OIDC — GitHub assumes a per-env IAM role, no long-lived AWS keys in
+# secrets. The roles (twashta-{env}-deploy) trust this repo's OIDC subject and
+# carry CDK-deploy permissions; bootstrap them once out of band (see infra/README).
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions:
+  id-token: write   # for OIDC role assumption
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Staging on any push to main; prod ONLY on a v* release tag — a non-version
+    # release (e.g. "docs-2026") must never trigger a prod deploy.
+    if: >-
+      github.event_name == 'push' ||
+      startsWith(github.event.release.tag_name, 'v')
+    environment: ${{ github.event_name == 'release' && 'production' || 'staging' }}
+    env:
+      TARGET_ENV: ${{ github.event_name == 'release' && 'prod' || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Configure AWS via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Install CDK + deps
+        run: |
+          npm install -g aws-cdk
+          pip install -e .
+          pip install -r infra/requirements.txt
+      - name: Build & push MCP image (Phase 4 — only if a Dockerfile exists)
+        id: image
+        run: |
+          if [ -f mcp/Dockerfile ]; then
+            ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+            REPO="$ACCOUNT.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/twashta-$TARGET_ENV-mcp"
+            aws ecr get-login-password --region "${{ vars.AWS_REGION }}" \
+              | docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com"
+            docker build -t "$REPO:${GITHUB_SHA}" -f mcp/Dockerfile .
+            docker push "$REPO:${GITHUB_SHA}"
+            echo "deploy_app_runner=true" >> "$GITHUB_OUTPUT"
+            echo "image_tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          else
+            echo "no mcp/Dockerfile yet — provisioning infra without App Runner"
+            echo "deploy_app_runner=false" >> "$GITHUB_OUTPUT"
+            echo "image_tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+      - name: CDK deploy ${{ env.TARGET_ENV }}
+        working-directory: infra
+        run: |
+          cdk deploy -c env="$TARGET_ENV" \
+            -c deploy_app_runner="${{ steps.image.outputs.deploy_app_runner }}" \
+            -c image_tag="${{ steps.image.outputs.image_tag }}" \
+            -c region="${{ vars.AWS_REGION }}" \
+            --require-approval never

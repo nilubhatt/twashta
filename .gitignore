@@ -1,0 +1,27 @@
+# Secrets and private workspace config — never committed
+.env
+twashta.yaml
+*.service-account.json
+drive-service-account.json
+
+# Per-machine state
+.twashta/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+build/
+.venv/
+.venv*/
+venv/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS
+.DS_Store

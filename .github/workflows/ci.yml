@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "phase-*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The transaction bug that bit us was a real-AWS marshalling error the
+        # moto tests now catch — run them across supported interpreters.
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install -e ".[dev,retrieval,api,server]"
+      - name: Ruff
+        run: ruff check twashta tests
+      - name: Tests
+        run: pytest -q
+
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        uses: raven-actions/actionlint@v2
+
+  cdk-synth:
+    # Validate the infra compiles and synthesizes (no AWS creds, no deploy).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install CDK + deps
+        run: |
+          npm install -g aws-cdk
+          pip install -e .
+          pip install -r infra/requirements.txt
+      - name: Synth all envs
+        working-directory: infra
+        run: |
+          for e in dev staging prod; do
+            cdk synth -c env="$e" >/dev/null
+          done

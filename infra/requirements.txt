@@ -1,0 +1,5 @@
+# CDK deps — kept out of the runtime package (twashta/) on purpose.
+# Install with: cd infra && pip install -r requirements.txt -e ..
+aws-cdk-lib>=2.160,<3.0
+aws-cdk.aws-apprunner-alpha>=2.160.0a0
+constructs>=10.0,<11.0
